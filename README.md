@@ -1,26 +1,42 @@
 # Despliegue con AWS CloudFormation
 
-Para desplegar la infraestructura definida en `infra.yml`, ejecuta el siguiente comando:
+
+## Despliegue y actualización de la infraestructura
+
+Para crear o actualizar la infraestructura definida en `infra.yml`, utiliza el script parametrizado:
 
 ```bash
-aws cloudformation create-stack \
-	--stack-name gabriel-654654327431 \
-	--template-body file://infra.yml \
-	--capabilities CAPABILITY_IAM \
-	--region us-east-1 \
-	--profile default \
-	--output json \
-	--parameters \
-		ParameterKey=VpcId,ParameterValue=vpc-086fe118b4ed5c6e4 \
-		ParameterKey=SubnetId,ParameterValue=subnet-0f86fb485374f9f0a \
-		ParameterKey=InstanceType,ParameterValue=t3.micro \
-		ParameterKey=InstanceName,ParameterValue=nombre \
-		ParameterKey=SecurityGroupId,ParameterValue=sg-04f4c192bcfcf3f2b
+./create_stack.sh
 ```
 
-**Notas:**
-- Asegúrate de tener configurado el AWS CLI y las credenciales necesarias.
-- Modifica los valores de los parámetros según tu entorno.
+El script detecta automáticamente si el stack existe y realiza una actualización (`update-stack`) o una creación (`create-stack`) según corresponda.
+
+### Personalización de parámetros
+Puedes modificar los valores de los parámetros directamente en el script `create_stack.sh` para adaptarlos a tu entorno:
+
+- VPC_ID
+- SUBNET_ID
+- INSTANCE_TYPE
+- INSTANCE_NAME
+- SECURITY_GROUP_ID
+- LAUNCH_TEMPLATE_NAME
+- AUTOSCALING_GROUP_NAME
+- SUBNET1
+- SUBNET2
+- TAG_NAME
+- LATEST_AMI_ID
+
+### Requisitos previos
+- Tener configurado el AWS CLI y las credenciales necesarias.
+- Permisos para crear y actualizar recursos en AWS CloudFormation.
+
+### Ejemplo de ejecución
+```bash
+chmod +x create_stack.sh
+./create_stack.sh
+```
+
+---
 # Requerimientos de Diseño para la Infraestructura AWS
 
 1. **Plantilla CloudFormation**
