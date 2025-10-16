@@ -37,6 +37,16 @@ chmod +x create_stack.sh
 ```
 
 ---
+## SSM helper
+
+Para evitar valores hardcoded en `create_stack.sh` puedes poblar AWS Systems Manager Parameter Store con los parámetros definidos en `infra.yml` usando el script adjunto:
+
+```bash
+python3 scripts/create_ssm_params.py --template infra.yml --prefix /gabriel --region us-east-1 --profile default
+```
+
+El script creará parámetros como `/gabriel/VpcId`, `/gabriel/Subnet1`, etc., tomando los valores Default de `infra.yml`. `create_stack.sh` intentará leer primero de SSM y utilizará los valores por defecto del script si no existen en SSM.
+
 # Requerimientos de Diseño para la Infraestructura AWS
 
 1. **Plantilla CloudFormation**

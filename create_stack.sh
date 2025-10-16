@@ -7,7 +7,10 @@ REGION="us-east-1"
 PROFILE="default"
 
 
-# Parámetros genéricos (modifica según tu entorno)
+# Parámetros: intentaremos obtenerlos de SSM Parameter Store bajo /gabriel/<ParameterName>
+SSM_PREFIX="/gabriel"
+
+# Hardcoded defaults (se usan si SSM no devuelve valor)
 VPC_ID="vpc-077036bfcbb11d434"
 SUBNET_ID="subnet-0768550a08edf7c74"
 INSTANCE_TYPE="t3.micro"
@@ -22,6 +25,35 @@ LATEST_AMI_ID="ami-052064a798f08f0d3"
 MIN_SIZE="2"
 DESIRED_CAPACITY="2"
 MAX_SIZE="2"
+
+# Helper to get SSM parameter or fallback
+get_ssm_or_default() {
+  local name="$1"
+  local fallback="$2"
+  local val
+  val=$(aws ssm get-parameter --name "$SSM_PREFIX/$name" --region $REGION --profile $PROFILE --query 'Parameter.Value' --output text 2>/dev/null || true)
+  if [ -z "$val" ] || [ "$val" = "None" ]; then
+    echo "$fallback"
+  else
+    echo "$val"
+  fi
+}
+
+# Populate variables from SSM (with fallbacks)
+VPC_ID=$(get_ssm_or_default VpcId "$VPC_ID")
+SUBNET_ID=$(get_ssm_or_default SubnetId "$SUBNET_ID")
+INSTANCE_TYPE=$(get_ssm_or_default InstanceType "$INSTANCE_TYPE")
+INSTANCE_NAME=$(get_ssm_or_default InstanceName "$INSTANCE_NAME")
+SECURITY_GROUP_ID=$(get_ssm_or_default SecurityGroupId "$SECURITY_GROUP_ID")
+LAUNCH_TEMPLATE_NAME=$(get_ssm_or_default LaunchTemplateName "$LAUNCH_TEMPLATE_NAME")
+AUTOSCALING_GROUP_NAME=$(get_ssm_or_default AutoScalingGroupName "$AUTOSCALING_GROUP_NAME")
+SUBNET1=$(get_ssm_or_default Subnet1 "$SUBNET1")
+SUBNET2=$(get_ssm_or_default Subnet2 "$SUBNET2")
+TAG_NAME=$(get_ssm_or_default TagName "$TAG_NAME")
+LATEST_AMI_ID=$(get_ssm_or_default LatestAmiId "$LATEST_AMI_ID")
+MIN_SIZE=$(get_ssm_or_default MinSize "$MIN_SIZE")
+DESIRED_CAPACITY=$(get_ssm_or_default DesiredCapacity "$DESIRED_CAPACITY")
+MAX_SIZE=$(get_ssm_or_default MaxSize "$MAX_SIZE")
 
 # Construir la cadena de parámetros para CloudFormation
 PARAMETERS=(
