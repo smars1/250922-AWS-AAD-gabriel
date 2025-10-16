@@ -27,14 +27,70 @@ Puedes modificar los valores de los parámetros directamente en el script `creat
 - LATEST_AMI_ID
 
 ### Requisitos previos
-- Tener configurado el AWS CLI y las credenciales necesarias.
-- Permisos para crear y actualizar recursos en AWS CloudFormation.
+- Tener configurado el AWS CLI y las credenciales necesarias (ej: `aws configure`).
+- Permisos para crear y actualizar recursos en AWS CloudFormation, crear SSM Parameters y gestionar EC2/ELB/IAM.
 
-### Ejemplo de ejecución
+## Quickstart (recomendado para laboratorios)
+
+1) Elegir un identificador único para evitar colisiones en la misma cuenta (por ejemplo tu nombre de usuario):
+
 ```bash
-chmod +x create_stack.sh
-./create_stack.sh
+USER=miusuario
+STACK_NAME=lab-${USER}-stack
+SSM_PREFIX=/labs/${USER}
 ```
+
+2) Poblar SSM Parameter Store (opcional, facilita la configuración):
+
+```bash
+python3 scripts/create_ssm_params.py --template infra.yml --prefix "$SSM_PREFIX" --region us-east-1 --profile default
+```
+
+El script creará parámetros como `/labs/miusuario/VpcId`, `/labs/miusuario/Subnet1`, etc. Si algunos valores se dejaron vacíos en `infra.yml` (por diseño) tendrás que completar manualmente esos parámetros en SSM o pasar overrides al script.
+
+3) Desplegar la plantilla (leerá parámetros desde SSM si existen):
+
+```bash
+STACK_NAME="$STACK_NAME" SSM_PREFIX="$SSM_PREFIX" chmod +x create_stack.sh && ./create_stack.sh
+```
+
+4) Obtener outputs y validar la aplicación:
+
+```bash
+aws cloudformation describe-stacks --stack-name $STACK_NAME --region us-east-1 --profile default --query "Stacks[0].Outputs" --output table
+ALB_DNS=$(aws cloudformation describe-stacks --stack-name $STACK_NAME --region us-east-1 --profile default --query "Stacks[0].Outputs[?OutputKey=='AlbDNSName'].OutputValue" --output text)
+curl -sS "http://$ALB_DNS/" | sed -n '1,200p'
+```
+
+5) Limpieza (importante para evitar cargos):
+
+```bash
+STACK_NAME=lab-${USER}-stack SSM_PREFIX=/labs/${USER} ./scripts/delete_stack.sh
+```
+
+---
+
+### SSM notes
+
+- `create_ssm_params.py` intenta poblar SSM con los Defaults encontrados en `infra.yml`. Si un parámetro tiene Default vacío, el script no lo llenará (evita parámetros vacíos inválidos). En ese caso edita manualmente el parámetro en la consola SSM o usa `aws ssm put-parameter`.
+- `create_stack.sh` hace un `get-parameter` por cada parámetro en el prefijo y cae al valor interno por defecto si no existe.
+
+### Naming and sharing guidance for classes
+
+- Cada alumno debe elegir un `USER` único y usar el patrón `/labs/<USER>` para SSM y `lab-<USER>-stack` como nombre de stack.
+- Evitar usar recursos con nombres globales fuera del prefijo (el ALB y TargetGroup usan nombres que incluyen el StackName internamente); el patrón propuesto protege contra colisiones.
+
+### Troubleshooting
+
+- Si CloudFormation falla con errores del tipo "VPC ID ... does not exist": verifica que los IDs en SSM correspondan a la región y cuenta usada. Usa `aws ec2 describe-vpcs --region <REGION>` para listar VPCs.
+- Si las instancias no reciben IP pública, comprueba que las subnets indicadas tienen "Auto-assign Public IPv4" habilitado.
+- Para ver eventos del stack:
+
+```bash
+aws cloudformation describe-stack-events --stack-name $STACK_NAME --region us-east-1 --profile default --max-items 50
+```
+
+---
 
 ---
 ## SSM helper
