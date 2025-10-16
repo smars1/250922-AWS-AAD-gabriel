@@ -1,14 +1,16 @@
 #!/bin/bash
 # Script para crear o actualizar el stack de CloudFormation de forma parametrizada
 
-STACK_NAME="gabriel-stack"
-TEMPLATE_FILE="infra.yml"
-REGION="us-east-1"
-PROFILE="default"
+STACK_NAME="${STACK_NAME:-gabriel-stack}"
+TEMPLATE_FILE="${TEMPLATE_FILE:-infra.yml}"
+REGION="${REGION:-us-east-1}"
+PROFILE="${PROFILE:-default}"
+SSM_PREFIX="${SSM_PREFIX:-/gabriel}"
 
 
 # Parámetros: intentaremos obtenerlos de SSM Parameter Store bajo /gabriel/<ParameterName>
-SSM_PREFIX="/gabriel"
+# Override SSM_PREFIX from environment or use default defined above
+# SSM_PREFIX="$SSM_PREFIX"
 
 # Hardcoded defaults (se usan si SSM no devuelve valor)
 VPC_ID="vpc-077036bfcbb11d434"
@@ -54,6 +56,11 @@ LATEST_AMI_ID=$(get_ssm_or_default LatestAmiId "$LATEST_AMI_ID")
 MIN_SIZE=$(get_ssm_or_default MinSize "$MIN_SIZE")
 DESIRED_CAPACITY=$(get_ssm_or_default DesiredCapacity "$DESIRED_CAPACITY")
 MAX_SIZE=$(get_ssm_or_default MaxSize "$MAX_SIZE")
+
+# Mostrar valores que se usarán
+echo "Using stack name: $STACK_NAME"
+echo "SSM prefix: $SSM_PREFIX"
+echo "Region: $REGION, Profile: $PROFILE"
 
 # Construir la cadena de parámetros para CloudFormation
 PARAMETERS=(
