@@ -96,6 +96,41 @@ Resources:
       Tags:
         - Key: Name
           Value: !Ref InstanceName
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -e
+          yum update -y
+          yum install -y httpd php
+          systemctl enable httpd
+          systemctl start httpd
+
+          # Obtener token IMDSv2
+          TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" || true)
+
+          if [ -n "$TOKEN" ]; then
+            PUBLIC_IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4 || true)
+            PRIVATE_IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4 || true)
+            AZ=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone || true)
+          else
+            PUBLIC_IP=$(curl -s http://169.254.169.254/latest/meta-data/public-ipv4 || true)
+            PRIVATE_IP=$(curl -s http://169.254.169.254/latest/meta-data/local-ipv4 || true)
+            AZ=$(curl -s http://169.254.169.254/latest/meta-data/placement/availability-zone || true)
+          fi
+
+          # Valores por defecto si están vacíos
+          PUBLIC_IP=${PUBLIC_IP:-N/A}
+          PRIVATE_IP=${PRIVATE_IP:-N/A}
+          AZ=${AZ:-N/A}
+
+          cat > /var/www/html/index.php <<EOF
+          <?php
+          echo "<h1>Instancia EC2 Apache + PHP</h1>";
+          echo "<p><b>IP Pública:</b> $PUBLIC_IP</p>";
+          echo "<p><b>IP Privada:</b> $PRIVATE_IP</p>";
+          echo "<p><b>Zona de disponibilidad:</b> $AZ</p>";
+          ?>
+          EOF
 
   Ec2LaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
@@ -108,11 +143,109 @@ Resources:
           Arn: !GetAtt Ec2InstanceProfile.Arn
         SecurityGroupIds:
           - !Ref SecurityGroupId
+          - !Ref InstanceSecurityGroup
+        UserData:
+          Fn::Base64: |
+            #!/bin/bash
+            set -e
+            yum update -y
+            yum install -y httpd php
+            systemctl enable httpd
+            systemctl start httpd
+
+            # Obtener token IMDSv2
+            TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" || true)
+
+            if [ -n "$TOKEN" ]; then
+              PUBLIC_IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4 || true)
+              PRIVATE_IP=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4 || true)
+              AZ=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone || true)
+            else
+              PUBLIC_IP=$(curl -s http://169.254.169.254/latest/meta-data/public-ipv4 || true)
+              PRIVATE_IP=$(curl -s http://169.254.169.254/latest/meta-data/local-ipv4 || true)
+              AZ=$(curl -s http://169.254.169.254/latest/meta-data/placement/availability-zone || true)
+            fi
+
+            # Valores por defecto si están vacíos
+            PUBLIC_IP=${PUBLIC_IP:-N/A}
+            PRIVATE_IP=${PRIVATE_IP:-N/A}
+            AZ=${AZ:-N/A}
+
+            cat >/var/www/html/index.php <<EOF
+            <?php
+            echo "<h1>Instancia EC2 Apache + PHP</h1>";
+            echo "<p><b>IP Pública:</b> $PUBLIC_IP</p>";
+            echo "<p><b>IP Privada:</b> $PRIVATE_IP</p>";
+            echo "<p><b>Zona de disponibilidad:</b> $AZ</p>";
+            ?>
+            EOF
         TagSpecifications:
           - ResourceType: instance
             Tags:
               - Key: Name
                 Value: !Ref TagName
+
+  # Security Group para el Application Load Balancer
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for ALB allowing HTTP
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  # Security Group para instancias: permitir tráfico HTTP desde ALB y SSM
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP from ALB and SSM
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+
+  # Application Load Balancer
+  WebALB:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub "alb-${AWS::StackName}"
+      Scheme: internet-facing
+      Subnets:
+        - !Ref Subnet1
+        - !Ref Subnet2
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+
+  WebTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub "tg-${AWS::StackName}"
+      Port: 80
+      Protocol: HTTP
+      VpcId: !Ref VpcId
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: '80'
+      HealthCheckPath: /
+
+  WebListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref WebALB
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref WebTargetGroup
 
   Ec2AutoScalingGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
@@ -133,6 +266,8 @@ Resources:
         - Key: Name
           Value: !Ref TagName
           PropagateAtLaunch: true
+      TargetGroupARNs:
+        - !Ref WebTargetGroup
 
 Outputs:
   Ec2InstanceId:
@@ -141,3 +276,6 @@ Outputs:
   Ec2PublicIp:
     Description: IP pública de la instancia EC2.
     Value: !GetAtt Ec2Instance.PublicIp
+  AlbDNSName:
+    Description: DNS name del Application Load Balancer
+    Value: !GetAtt WebALB.DNSName
