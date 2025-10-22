@@ -5,11 +5,11 @@ Description: |
 Parameters:
   LatestAmiId:
     Type: String
-    Default: ami-039a65ec6bd28e541 # ID AMI más reciente
+    Default: ami-0341d95f75f311023 # ID AMI más reciente
     Description: AMI más reciente de Amazon Linux 2023.
   VpcId:
     Type: String
-    Default: vpc-086fe118b4ed5c6e4
+    Default: vpc-077036bfcbb11d434
     Description: ID de la VPC por defecto.
   SubnetId:
     Type: String
@@ -20,10 +20,11 @@ Parameters:
     Description: Tipo de instancia EC2.
   InstanceName:
     Type: String
-    Default: gabriel-awshero
+    Default: gabriel
     Description: Nombre de la instancia EC2.
   SecurityGroupId:
     Type: String
+    Default: sg-08fd9307f7c135213
     Description: ID del grupo de seguridad por defecto de la VPC.
   LaunchTemplateName:
     Type: String
@@ -47,11 +48,11 @@ Parameters:
     Description: Capacidad deseada del grupo de autoescalado.
   Subnet1:
     Type: String
-    Default: subnet-0f86fb485374f9f0a
+    Default: subnet-0768550a08edf7c74
     Description: ID de la primera subred pública.
   Subnet2:
     Type: String
-    Default: subnet-0323a098b70caa778
+    Default: subnet-021f2eade5dd37c7c
     Description: ID de la segunda subred pública.
   TagName:
     Type: String
